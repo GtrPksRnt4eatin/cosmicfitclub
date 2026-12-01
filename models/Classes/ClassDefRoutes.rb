@@ -295,11 +295,19 @@ class ClassDefRoutes < Sinatra::Base
     ClassdefSchedule.get_all_occurrences_with_exceptions_merged(day.to_s,(day+1).to_s).each do |occ|
       instructor_ids = occ[:instructors].to_a.map { |t| t[:id].to_i }.compact.uniq
       next if instructor_ids.empty?
+      location_obj = occ[:location]
+      location_id = if location_obj.respond_to?(:id)
+        location_obj.id
+      elsif location_obj.is_a?(Hash)
+        location_obj[:id] || location_obj['id']
+      else
+        nil
+      end
       ClassOccurrence.get(
         occ[:classdef_id],
         instructor_ids.first,
-        Time.parse(occ[:starttime].to_s, occ[:location_id]),
-        nil,
+        Time.parse(occ[:starttime].to_s),
+        location_id,
         occ[:sched_id],
         instructor_ids
       )
