@@ -97,7 +97,12 @@
 
     .classdetails .field:nth-child(1) { flex: 0 0 10em; }
     .classdetails .field:nth-child(2) { flex: 1; }
-    .classdetails .field:nth-child(3) { flex: 0 0 15em; }
+    .classdetails .field:nth-child(3) {
+      flex: 0 0 15em;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
 
     .classdetails .field {
       text-overflow: ellipsis;
@@ -108,13 +113,17 @@
       vertical-align: middle;
     }
 
-    .classdetails .field .with, 
-    .classdetails .field .teacher {
-      display: inline-block;
+    .classdetails .field .with {
+      flex: 0 0 auto;
+      margin-right: 0.5em;
     }
 
-    .classdetails .field .with {
-      margin-right: 0.5em;
+    .classdetails .field .teacher {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
   /* CLASS DETAILS */
