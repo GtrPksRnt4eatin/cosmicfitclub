@@ -277,6 +277,7 @@ end
 
 def Staff::payroll(from, to)
   privates = []
+  private_class_names = ['Aerial Private', 'Floorwork Private']
   from = ( from.is_a?(String) ? Date.parse(from) : from )
   to = ( to.is_a?(String) ? Date.parse(to) : to )
 
@@ -306,7 +307,11 @@ def Staff::payroll(from, to)
   result.each { |teacher_row|
     teacher_row[:class_occurrences].each     { |x| x.transform_keys!(&:to_sym) }
     teacher_row[:class_occurrences].reject!  { |x| ClassDef[x[:classdef_id].to_i].unpaid }
-    teacher_row[:class_occurrences].reject!  { |x| x[:classdef_id].to_i == 188 && privates.push(x) }
+    teacher_row[:class_occurrences].reject!  { |x|
+      classdef = ClassDef[x[:classdef_id].to_i]
+      is_private = x[:classdef_id].to_i == 188 || private_class_names.include?(classdef.try(:name))
+      is_private && privates.push(x)
+    }
     teacher_row[:class_occurrences].sort_by! { |x| Time.parse(x[:starttime]) }
     teacher_row[:staff_id]==106 && teacher_row[:class_occurrences].push(*privates)
 	    
