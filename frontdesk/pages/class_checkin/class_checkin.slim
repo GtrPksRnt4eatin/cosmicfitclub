@@ -48,7 +48,10 @@ html
                 .with
                   | w/
                 .teacher 
-                  | { occur.instructors | teachers }
+                  span rv-if='occur.instructors'
+                    | { occur.instructors | teachers }
+                  span rv-unless='occur.instructors'
+                    | { occur.teacher.name }
               .field
                 | @ { occur.location.name }
             .tools
