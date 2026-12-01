@@ -24,11 +24,24 @@ class ClassOccurrence < Sequel::Model
     occ.reservations.count
   end
 
-  def ClassOccurrence.get( class_id, staff_id, starttime, location_id=nil, classdef_schedule_id=nil) 
+  def ClassOccurrence.get( class_id, staff_id, starttime, location_id=nil, classdef_schedule_id=nil, staff_ids=nil) 
     occ = find_or_create( :classdef_id => class_id, :staff_id => staff_id, :starttime => starttime, :location_id => location_id )
     occ.update( :classdef_schedule_id => classdef_schedule_id ) if classdef_schedule_id
     occ.update( :free => true ) if ClassDef[class_id].free
+    if ClassOccurrence.supports_staff_ids? && staff_ids.is_a?(Array) && !staff_ids.empty?
+      normalized_ids = staff_ids.map(&:to_i).compact.uniq
+      normalized_ids.unshift(staff_id.to_i).uniq!
+      updates = {}
+      updates[:staff_ids] = normalized_ids if occ.values[:staff_ids] != normalized_ids
+      updates[:staff_id] = normalized_ids.first if occ.staff_id != normalized_ids.first
+      occ.update(updates) unless updates.empty?
+    end
+    occ.sync_staff_ids!
     occ
+  end
+
+  def ClassOccurrence.supports_staff_ids?
+    columns.include?(:staff_ids)
   end
 
   def ClassOccurrence.get_email_list(from,to,classdef_ids)
@@ -64,7 +77,8 @@ class ClassOccurrence < Sequel::Model
   end
 
   def description
-    "#{ classdef.try(:name) } with #{ teacher.try(:name) } on #{ starttime.to_time.iso8601 }"
+    names = teacher_tokens.map { |t| t[:name] }.compact.join(', ')
+    "#{ classdef.try(:name) } with #{ names } on #{ starttime.to_time.iso8601 }"
   end
 
   def next_occurrence_id
@@ -84,7 +98,41 @@ class ClassOccurrence < Sequel::Model
   end
 
   def instructors
-    self.schedule ? self.schedule.teachers.map(&:to_token) : [self.teacher.to_token]
+    teacher_tokens
+  end
+
+  def teacher_ids
+    ids = []
+    if ClassOccurrence.supports_staff_ids? && self.values.has_key?(:staff_ids)
+      raw = self.values[:staff_ids]
+      ids = (raw || []).map(&:to_i)
+    end
+    ids = [self.staff_id].compact if ids.empty?
+    ids.compact.uniq
+  end
+
+  def teachers
+    ids = teacher_ids
+    return [] if ids.empty?
+    by_id = Staff.where(id: ids).all.each_with_object({}) { |staff, memo| memo[staff.id] = staff }
+    ids.map { |id| by_id[id] }.compact
+  end
+
+  def teacher_tokens
+    list = teachers.map(&:to_token)
+    return list unless list.empty?
+    return [self.teacher.to_token] if self.teacher
+    []
+  end
+
+  def sync_staff_ids!
+    return unless ClassOccurrence.supports_staff_ids?
+    ids = teacher_ids
+    ids = [self.staff_id].compact if ids.empty?
+    updates = {}
+    updates[:staff_ids] = ids if self.values[:staff_ids] != ids
+    updates[:staff_id] = ids.first if ids.first && self.staff_id != ids.first
+    self.update(updates) unless updates.empty?
   end
 
   def thumb_url
@@ -123,7 +171,8 @@ class ClassOccurrence < Sequel::Model
     { :id => self.id,
       :starttime => self.starttime,
       :classdef => self.classdef.to_token,
-      :teacher => self.teacher.to_token
+      :teacher => self.teacher.to_token,
+      :instructors => teacher_tokens
     }
   end
 
@@ -131,6 +180,7 @@ class ClassOccurrence < Sequel::Model
     self.to_hash.merge({
       :classdef => self.classdef.to_token,
       :teacher => self.teacher.to_token,
+      :instructors => teacher_tokens,
       :reservations => self.reservations.map(&to_hash)
     }).to_json
   end
@@ -148,7 +198,7 @@ class ClassOccurrence < Sequel::Model
       :type        => 'classoccurrence',
       :classdef_id => classdef.id,
       :title       => classdef.name,
-      :instructors => [teacher.to_token],
+      :instructors => teacher_tokens,
       :capacity    => capacity,
       :day         => Date.strptime(starttime.to_time.iso8601).to_s,
       :starttime   => starttime.to_time,
@@ -169,6 +219,7 @@ class ClassOccurrence < Sequel::Model
     self.to_hash.merge({
       :classdef => self.classdef.to_token,
       :teacher => self.teacher.to_token,
+      :instructors => teacher_tokens,
       :next_id => self.next_occurrence_id,
       :prev_id => self.previous_occurrence_id
     })
@@ -180,7 +231,8 @@ class ClassOccurrence < Sequel::Model
   end
 
   def summary
-    "#{classdef.name} w/ #{teacher.name}"
+    names = teacher_tokens.map { |t| t[:name] }.compact
+    "#{classdef.name} w/ #{names.join(', ')}"
   end
 
   ############################# Views ################################

@@ -293,7 +293,16 @@ class ClassDefRoutes < Sinatra::Base
   post '/generate' do
     day = params[:day].nil? ? Date.today : Date.parse(params[:day])
     ClassdefSchedule.get_all_occurrences_with_exceptions_merged(day.to_s,(day+1).to_s).each do |occ|
-      ClassOccurrence.get( occ[:classdef_id], occ[:instructors][0][:id], Time.parse(occ[:starttime].to_s, occ[:location_id]) )
+      instructor_ids = occ[:instructors].to_a.map { |t| t[:id].to_i }.compact.uniq
+      next if instructor_ids.empty?
+      ClassOccurrence.get(
+        occ[:classdef_id],
+        instructor_ids.first,
+        Time.parse(occ[:starttime].to_s, occ[:location_id]),
+        nil,
+        occ[:sched_id],
+        instructor_ids
+      )
     end
     Calendar::get_day_events(day.to_s).each do |evt|
       res = GroupReservation.where( :gcal_event_id => evt[:gcal_id] ).first
@@ -320,6 +329,7 @@ class ClassDefRoutes < Sinatra::Base
         :starttime    => occ.starttime.to_time.iso8601,
         :classdef     => occ.classdef.to_token,
         :teacher      => occ.teacher.to_token,
+        :instructors  => occ.teacher_tokens,
         :reservations => occ.reservation_list,
         :location     => occ.location.try(:to_token)
       }
@@ -336,6 +346,9 @@ class ClassDefRoutes < Sinatra::Base
     id = Integer(params[:id])        rescue halt(401, "ID Must Be Numeric")
     occurrence = ClassOccurrence[id]     or halt(404, "Occurrence Doesn't Exist")
     occurrence.update( :staff_id=>params[:staff_id], :classdef_id=>params[:classdef_id], :starttime=>params[:starttime], :location_id=>params[:location_id] )
+    if ClassOccurrence.supports_staff_ids?
+      occurrence.update(:staff_ids => [params[:staff_id].to_i])
+    end
     occurrence.schedule_details_hash.to_json
   end
 

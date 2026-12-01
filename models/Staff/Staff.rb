@@ -237,10 +237,12 @@ def payroll_query
       ORDER BY starttime
     )
 
-    SELECT staff_id, staff_name, paypal_email, staff_unpaid, array_to_json(array_agg(row)) AS class_occurrences
+    SELECT payroll_staff_id AS staff_id, staff_name, paypal_email, staff_unpaid, array_to_json(array_agg(row)) AS class_occurrences
     FROM (
       SELECT 
         occurrences.*,
+        occurrences.staff_id AS occurrence_staff_id,
+        expanded_staff.staff_id AS payroll_staff_id,
         staff.paypal_email AS paypal_email,
         staff.stripe_connect_id AS stripe_id,
         staff.name AS staff_name,
@@ -263,10 +265,13 @@ def payroll_query
 		    WHERE class_reservations_details.class_occurrence_id = occurrences.id
 		) AS membership_total
       FROM occurrences
-      LEFT JOIN staff ON staff.id = staff_id
+      JOIN LATERAL unnest(
+        COALESCE(NULLIF(occurrences.staff_ids, ARRAY[]::bigint[]), ARRAY[occurrences.staff_id]::bigint[])
+      ) AS expanded_staff(staff_id) ON TRUE
+      LEFT JOIN staff ON staff.id = expanded_staff.staff_id
       LEFT JOIN class_defs ON class_defs.id = classdef_id
     ) AS row
-    GROUP BY staff_id, staff_name, staff_unpaid, paypal_email
+    GROUP BY payroll_staff_id, staff_name, staff_unpaid, paypal_email
   }
 end
 
@@ -278,6 +283,25 @@ def Staff::payroll(from, to)
   result = $DB[payroll_query, from, to.next_day].all
   result.sort_by! { |x| Staff[x[:staff_id]].unpaid == true ? 0 : 1 }
   result.sort_by! { |x| x[:staff_id] == 106 ? 1 : 0 }
+
+  split_even = lambda do |amount, parts|
+    cents = amount.to_i
+    base = cents / parts
+    remainder = cents % parts
+    Array.new(parts) { |idx| base + (idx < remainder ? 1 : 0) }
+  end
+
+  share_keys = [:pay, :cosmic, :loft_classes, :loft_rentals]
+
+  normalize_staff_ids = lambda do |raw_staff_ids|
+    return [] unless raw_staff_ids.is_a?(Array)
+    raw_staff_ids.map(&:to_i).compact.uniq
+  end
+
+  apply_share = lambda do |occurrence, share|
+    share_keys.each { |key| occurrence[key] = share[key] }
+    occurrence[:loft] = occurrence[:loft_classes].to_i + occurrence[:loft_rentals].to_i
+  end
 
   result.each { |teacher_row|
     teacher_row[:class_occurrences].each     { |x| x.transform_keys!(&:to_sym) }
@@ -326,6 +350,16 @@ def Staff::payroll(from, to)
           occurrence_row[:loft]         = 0
       end
       occurrence_row[:loft] = occurrence_row[:loft_rentals] + occurrence_row[:loft_classes]
+
+      teacher_ids = normalize_staff_ids.call(occurrence_row[:staff_ids])
+      teacher_ids = [occurrence_row[:occurrence_staff_id].to_i] if teacher_ids.empty?
+      next unless teacher_ids.length > 1
+
+      share_idx = teacher_ids.index(teacher_row[:staff_id].to_i) || 0
+      share = share_keys.each_with_object({}) do |key, memo|
+        memo[key] = split_even.call(occurrence_row[key], teacher_ids.length)[share_idx]
+      end
+      apply_share.call(occurrence_row, share)
 
     }
   }

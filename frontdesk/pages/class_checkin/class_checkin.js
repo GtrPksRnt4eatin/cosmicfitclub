@@ -80,6 +80,7 @@ window.addEventListener('pageshow', get_occurrences);
 function setup_bindings() {
   include_rivets_dates();
   include_rivets_select();
+  rivets.formatters.teachers = function(val) { return empty(val) ? "" : val.map(function(x) { return x.name }).join(', '); }
   rivets.formatters.count = function(val) { return empty(val) ? 0 : val.length; }
   rivets.formatters.no_students = function(val) { return empty(val) ? true : !val.length; }
   rivets.formatters.money       = function(val) { return empty(val) ? "" : `($${(val/100).toFixed(2)})`; }
