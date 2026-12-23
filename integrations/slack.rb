@@ -57,18 +57,29 @@ module Slack
     })
   end
 
-  def Slack.err(label, err)
-    msg = "#{label}:\r\r`#{err} - #{err.message}\r\r`"
+  def Slack.err(label, err, route_path=nil)
+    err_class = err.respond_to?(:class) ? err.class.to_s : 'Error'
+    err_message = err.respond_to?(:message) ? err.message.to_s : err.to_s
+    trace = err.respond_to?(:backtrace) ? Array(err.backtrace) : []
+    route_line = route_path && !route_path.to_s.empty? ? "\nRoute: `#{route_path}`" : ''
+    msg = "#{label}:\n`#{err_class}: #{err_message}`#{route_line}"
+
+    trace_text = if trace.empty?
+      'No backtrace available'
+    else
+      trace.join("\n")
+    end
+
     Slack.send({ 
       :channel => 'website_errors', 
       :text => msg, 
       :username => 'cosmicdonut', 
-      :mrkdwn => true,     
+      :mrkdwn => true,
       :attachments => [
         {
-            "title": "Exception",
-            "text": "#{err.backtrace.join("\r")}",
-            "mrkdwn_in": ["text"]
+          "title": "Exception Trace",
+          "text": "```#{trace_text}```",
+          "mrkdwn_in": ["text"]
         }
       ] 
     })

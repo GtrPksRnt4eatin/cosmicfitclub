@@ -58,6 +58,7 @@ class Customer < Sequel::Model
   end
 
   def Customer.find_by_email(email)
+    return nil if email.nil?
     Customer[ :email => email.downcase.strip ]
   end
 

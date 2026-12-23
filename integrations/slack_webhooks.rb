@@ -251,7 +251,7 @@ class SlackBot < Sinatra::Base
   end
 
   error do
-    Slack.err( 'Slackbot Error', env['sinatra.error'] )
+    Slack.err('Slackbot Error', env['sinatra.error'], request.path_info)
     'An Error Occurred.'
   end
 

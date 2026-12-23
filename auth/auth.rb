@@ -266,7 +266,7 @@ class CFCAuth < Sinatra::Base
   end 
 
   error do
-    Slack.err( 'Auth Error', env['sinatra.error'] )
+    Slack.err('Auth Error', env['sinatra.error'], request.path_info)
     ENV['sinatra.error']
   end
 
