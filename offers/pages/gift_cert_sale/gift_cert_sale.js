@@ -102,11 +102,11 @@ function validate_noid() {
 }
 
 function checkout10(customer_id) {
-  payment_form.checkout( customer_id, 10000, "5 Class Gift Certificate", null, function(payment_id) {
+  payment_form.checkout( customer_id, 20000, "10 Class Gift Certificate", null, function(payment_id) {
     $.post('/models/giftcerts', {
         customer_id: customer_id,
         payment_id: payment_id,
-        num_passes: 5,
+        num_passes: 20,
         from: data.gift_cert.from,
         to: data.gift_cert.to,
         occasion: data.gift_cert.occasion,
